@@ -6,7 +6,7 @@ from MovieCatalog import MovieCatalog
 
 FRONTEND = Path(__file__).resolve().parent.parent / "front-end" / "dist"
 
-from recommender import CollaborativeFilter
+from recommender import BASELINE_KEY, BASELINE_RATING, CollaborativeFilter
 
 app = Flask(__name__, static_folder=str(FRONTEND), static_url_path="")
 
@@ -62,20 +62,28 @@ def recommendations():
 
     for movie_id, rating in predictions.items():
         breakdown = cf.breakdown(converted_ratings, int(movie_id))
+        breakdown_items = []
+        for rated_movie_id, weight in breakdown.items():
+            if rated_movie_id == BASELINE_KEY:
+                breakdown_items.append({
+                    "movieId": None,
+                    "title": "Neutral baseline",
+                    "rating": BASELINE_RATING,
+                    "weight": float(weight),
+                })
+            else:
+                breakdown_items.append({
+                    "movieId": int(rated_movie_id),
+                    "title": movies.title(int(rated_movie_id)),
+                    "rating": converted_ratings[int(rated_movie_id)],
+                    "weight": float(weight),
+                })
+
         results.append({
             "movieId": int(movie_id),
             "title": movies.title(int(movie_id)),
             "predicted_rating": float(rating),
-            "breakdown": [ 
-                # For each movie that contributed to the prediction, include its ID, title, rating, and weight
-                {
-                    "movieId": int(rated_movie_id),
-                    "title": movies.title(int(rated_movie_id)),
-                    "rating": converted_ratings[int(rated_movie_id)],
-                    "weight": float(weight)
-                }
-                for rated_movie_id, weight in breakdown.items()
-            ],
+            "breakdown": breakdown_items,
         })
 
     return jsonify({"recommendations": results})
