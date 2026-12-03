@@ -3,6 +3,11 @@
 import numpy as np
 import pandas as pd
 
+BASELINE_RATING = 3.0
+SHRINKAGE = 1
+BASELINE_KEY = "baseline"
+
+
 class CollaborativeFilter:
     """Item-based collaborative filter class."""
 
@@ -66,20 +71,23 @@ class CollaborativeFilter:
     
     @staticmethod
     def _weighted_sum(similarities: pd.DataFrame, user_ratings: dict[int, float]) -> pd.Series:
-        """Compute weighted sum of ratings based on similarities.
+        """Compute shrinkage-adjusted weighted average of ratings based on similarities.
+
+        Adds a neutral 3-star baseline worth SHRINKAGE similarity to every prediction
+        so movies with faint similarity evidence are pulled toward 3.0.
 
         Args:
             similarities (pd.DataFrame): DataFrame containing similarity scores.
             user_ratings (dict[int, float]): User ratings for movies.
 
         Returns:
-            pd.Series: Weighted sum of ratings for each movie.
+            pd.Series: Predicted rating for each candidate movie with positive similarity.
         """
         predictions = {}
 
         for candidate_id in similarities.columns:
-            weighted_total = 0
-            similarity_total = 0
+            weighted_total = 0.0
+            similarity_total = 0.0
 
             for movie_id in similarities.index:
                 similarity = similarities.loc[movie_id, candidate_id]
@@ -87,23 +95,28 @@ class CollaborativeFilter:
                 similarity_total += similarity
 
             if similarity_total > 0:
-                predicted_rating = weighted_total / similarity_total
+                predicted_rating = (
+                    weighted_total + BASELINE_RATING * SHRINKAGE
+                ) / (similarity_total + SHRINKAGE)
                 predictions[candidate_id] = predicted_rating
 
         return pd.Series(predictions, dtype=float)
     
     def breakdown(self, user_ratings: dict[int, float], movie_id: int) -> pd.Series:
-        """Compute how much each of the user's ratings contributed to one movie's recommendation.
+        """Compute how much each of the user's ratings and the neutral baseline contributed.
         
         Args:
             user_ratings (dict[int, float]): User ratings for movies.
             movie_id (int): ID of a recommended movie.
 
         Returns:
-            pd.Series: Weight of each rated movie that counted, indexed by movie ID and sorted largest first. The weights add up to 1.
+            pd.Series: Weight of each rated movie that counted plus the neutral baseline
+            (indexed by movie ID or BASELINE_KEY), sorted largest first. The weights add up to 1.
         """
         # Compute similarities between the given movie and all other movies
         similarities = self._similarities([movie_id])
+        if movie_id not in similarities.index:
+            return pd.Series(dtype=float)
 
         # Filter out rated movies that are not in the movie vectors
         rated_movie_ids = [movie for movie in user_ratings if movie in similarities.columns]
@@ -112,6 +125,17 @@ class CollaborativeFilter:
         rated_similarities = similarities.loc[movie_id, rated_movie_ids]
         rated_similarities = rated_similarities[rated_similarities != 0]
 
-        # Compute the weights by normalizing the similarities
-        weights = rated_similarities / rated_similarities.sum()
-        return weights.sort_values(ascending=False)
+        if rated_similarities.empty:
+            return pd.Series(dtype=float)
+
+        # Compute weights including the neutral baseline worth SHRINKAGE similarity
+        total_similarity = rated_similarities.sum() + SHRINKAGE
+        movie_weights = rated_similarities / total_similarity
+        baseline_weight = SHRINKAGE / total_similarity
+
+        all_weights = pd.Series(
+            list(movie_weights.to_numpy()) + [baseline_weight],
+            index=pd.Index(list(movie_weights.index) + [BASELINE_KEY], dtype=object),
+            dtype=float,
+        )
+        return all_weights.sort_values(ascending=False)
