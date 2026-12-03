@@ -2,7 +2,7 @@
 
 What's Next is a web-based movie recommender that explains every suggestion it makes. Users search for and rate movies they've seen from 0.5 to 5.0 stars, then receive a ranked list of personalized recommendations. No account or imported viewing history is required. Recommendations are built from the [MovieLens](https://grouplens.org/datasets/movielens/) dataset and enriched with movie overviews from [The Movie Database (TMDB) API](https://www.themoviedb.org/documentation/api).
 
-**Live site:** https://www.google.com/search?q=https://whats-next-w3q5.onrender.com
+**Live site:** https://whats-next-w3q5.onrender.com
 
 **Current status:** Active development. The application features a React + Vite front end and a Flask back end with item-based collaborative filtering:
 - **Movie Search (`MovieCatalog`):** Searches MovieLens titles (normalizing trailing articles such as `"Matrix, The (1999)"` to `"The Matrix (1999)"`) sorted by rating count, with community ratings and TMDB movie overviews.
@@ -46,7 +46,7 @@ Developed and tested on macOS 15.7.9 with Python 3.13.9. The Windows scripts wer
 
    ```bash
    cd front-end
-   npm install
+   npm ci
    cd ..
    ```
 
@@ -73,7 +73,7 @@ Developed and tested on macOS 15.7.9 with Python 3.13.9. The Windows scripts wer
 
    ```powershell
    cd front-end
-   npm install
+   npm ci
    cd ..
    ```
 
@@ -111,7 +111,7 @@ npm run build
 cd ..
 ```
 
-On macOS/Linux (or Render deployments), you can also run `./build.sh` from the repository root to install Python packages, run `npm ci && npm run build`, and download the MovieLens dataset in one step.
+On macOS/Linux (or Render deployments), you can also run `bash build.sh` from the repository root to install Python packages, run `npm ci && npm run build`, and download the MovieLens dataset in one step.
 
 ## How to Run
 
@@ -135,7 +135,7 @@ Make sure you have built the front end (`cd front-end && npm run build && cd ..`
 
 - **Windows:** Double-click `run.bat` in the `back-end` folder (or run `venv\Scripts\python back-end\app.py` from the repository root). Press `Ctrl+C` to stop it.
 
-Open https://www.google.com/url?sa=E\&source=gmail\&q=http://127.0.0.1:5000 in your browser to use the app.
+Open http://127.0.0.1:5000 in your browser to use the app.
 
 ### Option 2: Front-End + Back-End Development Mode (Two Terminals)
 
