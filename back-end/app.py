@@ -11,6 +11,7 @@ from MovieCatalog import MovieCatalog
 env_path = Path(__file__).resolve().parent / ".env"
 load_dotenv(dotenv_path=env_path)
 TMDB_API_KEY = os.environ.get("TMDB_API_KEY")
+TMDB_IMAGE_BASE_URL = "https://image.tmdb.org/t/p/w500"
 
 FRONTEND = Path(__file__).resolve().parent.parent / "front-end" / "dist"
 
@@ -42,7 +43,7 @@ def movie(movie_id):
 
     title = movies.title(movie_id)
     tmdb_id = movie_to_tmdb.get(movie_id)
-    overview = fetch_tmdb_overview(tmdb_id)
+    tmdb_data = fetch_tmdb_details(tmdb_id)
 
     # numpy computes average rating and how many people rated the given movie
     return jsonify({
@@ -50,7 +51,8 @@ def movie(movie_id):
         "title": title,
         "average_rating": float(np.mean(this_movie.rating)),
         "num_ratings": int(np.size(this_movie.rating)),
-        "overview": overview
+        "overview": tmdb_data["overview"],
+        "poster_url": tmdb_data["poster_url"]
     })
 
 # flask creates an HTTP endpoint that returns up to 10 movies whose title matches ?q=
@@ -59,11 +61,13 @@ def search():
   query = request.args.get("q", "")
   results = movies.search_titles(query)
 
-  # Enrich the top matches with TMDB overview & average rating, instead of editing MovieCatalog.py
+  # Enrich the top matches with TMDB overview, poster & average rating, instead of editing MovieCatalog.py
   for item in results:
     m_id = item["movieId"]
     tmdb_id = movie_to_tmdb.get(m_id)
-    item["overview"] = fetch_tmdb_overview(tmdb_id)
+    tmdb_data = fetch_tmdb_details(tmdb_id)
+    item["overview"] = tmdb_data["overview"]
+    item["poster_url"] = tmdb_data["poster_url"]
 
     # Compute average rating
     movie_ratings = ratings[ratings.movieId == m_id]
@@ -89,10 +93,13 @@ def recommendations():
 
     for movie_id, rating in predictions.items():
         breakdown = cf.breakdown(converted_ratings, int(movie_id))
+        tmdb_data = fetch_tmdb_details(movie_to_tmdb.get(int(movie_id)))
         results.append({
             "movieId": int(movie_id),
             "title": movies.title(int(movie_id)),
             "predicted_rating": float(rating),
+            "overview": tmdb_data["overview"],
+            "poster_url": tmdb_data["poster_url"],
             "breakdown": [ 
                 # For each movie that contributed to the prediction, include its ID, title, rating, and weight
                 {
@@ -107,10 +114,14 @@ def recommendations():
 
     return jsonify({"recommendations": results})
 
-def fetch_tmdb_overview(tmdb_id):
+def fetch_tmdb_details(tmdb_id):
+    default_data = {
+        "overview": "Overview not available.",
+        "poster_url": None,
+    }
     if not TMDB_API_KEY or not tmdb_id:
         print("Failed early check: missing key or tmdb_id")
-        return "Overview not available."
+        return default_data
 
     url = f"https://api.themoviedb.org/3/movie/{tmdb_id}"
     params = {
@@ -124,11 +135,16 @@ def fetch_tmdb_overview(tmdb_id):
         print(f"TMDB Response body: {response.text}")
 
         if response.status_code == 200:
-            return response.json().get("overview") or "Overview not available."
+            data = response.json()
+            poster_path = data.get("poster_path")
+            return {
+                "overview": data.get("overview") or "Overview not available.",
+                "poster_url": f"{TMDB_IMAGE_BASE_URL}{poster_path}" if poster_path else None,
+            }
     except requests.exceptions.RequestException as e:
         print(f"Request exception: {e}")
 
-    return "Overview not available."
+    return default_data
 
 
 if __name__ == "__main__":

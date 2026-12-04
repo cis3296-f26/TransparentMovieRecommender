@@ -17,32 +17,42 @@ function MovieList({ movies, userRatings = {}, onRateMovie }) {
         const userRating = userRatings[movie.id]
         return (
           <li key={movie.id} className={styles.card}>
-            <div className={styles.cardHeader}>
-              <h3 className={styles.title}>{movie.title}</h3>
-              <span className={styles.year}>{movie.year}</span>
-            </div>
-            <p className={styles.overview}>{movie.overview}</p>
-            <div className={styles.meta}>
-              <span className={styles.genre}>{movie.genre}</span>
-              <div className={styles.ratingBadges}>
-                <span className={styles.rating} title="Community Rating">
-                  ★ {movie.rating}
-                </span>
-                {userRating !== undefined && (
-                  <span className={styles.userRatingBadge}>
-                    Your Rating: ★ {userRating.toFixed(1)} / 5
-                  </span>
-                )}
-              </div>
-            </div>
-            {onRateMovie && (
-              <RatingControl
-                movieId={movie.id}
-                movieTitle={movie.title}
-                currentRating={userRating}
-                onRate={onRateMovie}
+            {movie.posterUrl && (
+              <img
+                src={movie.posterUrl}
+                alt={`${movie.title} poster`}
+                className={styles.poster}
+                loading="lazy"
               />
             )}
+            <div className={styles.details}>
+              <div className={styles.cardHeader}>
+                <h3 className={styles.title}>{movie.title}</h3>
+                <span className={styles.year}>{movie.year}</span>
+              </div>
+              <p className={styles.overview}>{movie.overview}</p>
+              <div className={styles.meta}>
+                <span className={styles.genre}>{movie.genre}</span>
+                <div className={styles.ratingBadges}>
+                  <span className={styles.rating} title="Community Rating">
+                    ★ {movie.rating}
+                  </span>
+                  {userRating !== undefined && (
+                    <span className={styles.userRatingBadge}>
+                      Your Rating: ★ {userRating.toFixed(1)} / 5
+                    </span>
+                  )}
+                </div>
+              </div>
+              {onRateMovie && (
+                <RatingControl
+                  movieId={movie.id}
+                  movieTitle={movie.title}
+                  currentRating={userRating}
+                  onRate={onRateMovie}
+                />
+              )}
+            </div>
           </li>
         )
       })}
