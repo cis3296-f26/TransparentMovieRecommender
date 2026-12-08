@@ -13,4 +13,4 @@ cd ..
 curl -L --fail -o ml-latest-small.zip https://files.grouplens.org/datasets/movielens/ml-latest-small.zip
 python -m zipfile -e ml-latest-small.zip .
 mkdir -p data
-mv ml-latest-small/ratings.csv ml-latest-small/movies.csv data/
+mv ml-latest-small/ratings.csv ml-latest-small/movies.csv ml-latest-small/links.csv data/

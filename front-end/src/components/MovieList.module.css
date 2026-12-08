@@ -21,9 +21,26 @@
   background-color: var(--bg);
   box-shadow: var(--shadow);
   display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 1rem;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+
+.poster {
+  width: 95px;
+  height: 142px;
+  object-fit: cover;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+
+.details {
+  flex: 1;
+  min-width: 0;
+  display: flex;
   flex-direction: column;
   gap: 0.5rem;
-  transition: transform 0.15s ease, border-color 0.15s ease;
 }
 
 .card:hover {
