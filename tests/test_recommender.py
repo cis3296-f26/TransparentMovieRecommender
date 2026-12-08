@@ -1,7 +1,7 @@
 import numpy as np
 import pandas as pd
 import pytest
-from recommender import CollaborativeFilter
+from recommender import BASELINE_KEY, BASELINE_RATING, SHRINKAGE, CollaborativeFilter
 
 TEST_RATINGS = pd.DataFrame([(1, 10, 5.0), (2, 10, 3.0), (1, 20, 3.0), (2, 20, 5.0), (1, 30, 4.0)],
                                columns=["userId", "movieId", "rating"])
@@ -63,36 +63,52 @@ def test_similarities_one_row_per_requested_movie():
     assert list(similarities.columns) == [10, 20, 30], "The resulting DataFrame should have one column per movie in the matrix." 
 
 def test_breakdown_matches_hand_worked_example(): 
-    """Test that the breakdown matches a hand-worked example."""
+    """Test that the breakdown matches a hand-worked example including shrinkage baseline."""
     cf = CollaborativeFilter(TEST_RATINGS, min_ratings=1)
     breakdown = cf.breakdown({10: 4.0, 20: 2.5}, 30)
-    assert breakdown[10] == pytest.approx(5/(5+3)), "30 similarity to 10 is 5/(34)^1/2"
-    assert breakdown[20] == pytest.approx(3/(5+3)), "30 similarity to 20 is 3/(34)^1/2"
+    sim_10 = 5 / np.sqrt(34)
+    sim_20 = 3 / np.sqrt(34)
+    total = sim_10 + sim_20 + SHRINKAGE
+    assert breakdown[10] == pytest.approx(sim_10 / total), "Movie 10 weight should include shrinkage in denominator."
+    assert breakdown[20] == pytest.approx(sim_20 / total), "Movie 20 weight should include shrinkage in denominator."
+    assert breakdown[BASELINE_KEY] == pytest.approx(SHRINKAGE / total), "Baseline weight should be SHRINKAGE / total."
 
 def test_breakdown_weights_add_up_to_1(): 
-    """Test that the weights in the breakdown add up to 1."""
+    """Test that the weights in the breakdown (including baseline) add up to 1."""
     cf = CollaborativeFilter(TEST_RATINGS, min_ratings=1)
     breakdown = cf.breakdown({10: 4.0, 20: 2.5}, 30)
     assert breakdown.sum() == pytest.approx(1), "The weights in the breakdown should add up to 1."
+
+def test_breakdown_weighted_ratings_match_prediction():
+    """Test that weight * rating across the breakdown (including baseline) totals the predicted rating."""
+    cf = CollaborativeFilter(TEST_RATINGS, min_ratings=1)
+    user_ratings = {10: 4.0, 20: 2.5}
+    prediction = cf.recommend(user_ratings)[30]
+    breakdown = cf.breakdown(user_ratings, 30)
+    reconstructed = sum(
+        weight * (BASELINE_RATING if key == BASELINE_KEY else user_ratings[key])
+        for key, weight in breakdown.items()
+    )
+    assert reconstructed == pytest.approx(prediction), "Breakdown weight * rating should equal the predicted rating."
 
 def test_breakdown_is_sorted_largest_first(): 
     """Test that the breakdown is sorted with the largest contribution first."""
     cf = CollaborativeFilter(TEST_RATINGS, min_ratings=1)
     breakdown = cf.breakdown({20: 2.5, 10: 4.0}, 30)
-    assert list(breakdown.index) == [10, 20], "The breakdown should be sorted with the largest contribution first."
+    assert list(breakdown.index) == [BASELINE_KEY, 10, 20], "The breakdown should be sorted with the largest contribution first."
 
 def test_breakdown_leaves_out_movies_not_in_matrix(): 
     """Test that the breakdown leaves out movies not in the movie vectors."""
     cf = CollaborativeFilter(TEST_RATINGS, min_ratings=1)
     breakdown = cf.breakdown({10: 4.0, 20: 2.5, 999: 5.0}, 30)
-    assert list(breakdown.index) == [10, 20], "Movie 999 should be left out of the breakdown as it is not in the movie vectors."
+    assert list(breakdown.index) == [BASELINE_KEY, 10, 20], "Movie 999 should be left out of the breakdown as it is not in the movie vectors."
 
 def test_breakdown_leaves_out_movies_with_no_similarity(): 
     """Test that the breakdown leaves out movies with no similarity to the target movie."""
     ratings = pd.concat([TEST_RATINGS, pd.DataFrame([(3, 40, 5.0)], columns=["userId", "movieId", "rating"])])
     cf = CollaborativeFilter(ratings, min_ratings=1)
     breakdown = cf.breakdown({10: 4.0, 20: 2.5, 40: 5.0}, 30)
-    assert list(breakdown.index) == [10, 20], "Movie 40 should be left out of the breakdown as it has no similarity to movie 30."
+    assert list(breakdown.index) == [BASELINE_KEY, 10, 20], "Movie 40 should be left out of the breakdown as it has no similarity to movie 30."
 
 # Extra rating so two recommendations have different scores: user 2 gives movie 40 a 4.0
 SORT_RATINGS = pd.concat([TEST_RATINGS, pd.DataFrame([(2, 40, 4.0)], columns=["userId", "movieId", "rating"])])
@@ -102,17 +118,39 @@ def test_recommend_leaves_out_rated_movies():
     cf = CollaborativeFilter(TEST_RATINGS, min_ratings=1)
     assert 10 not in cf.recommend({10: 4.0}).index, "Movie 10 was already rated, so it should not be recommended."
 
-# Test that the predicted rating matches a hand-worked example.
+# Test that the predicted rating matches a hand-worked example with shrinkage.
 def test_recommend_matches_hand_worked_example():
     cf = CollaborativeFilter(TEST_RATINGS, min_ratings=1)
     predictions = cf.recommend({10: 4.0, 20: 2.5})
-    assert predictions[30] == pytest.approx(3.4375), "Movie 30 should be (4.0*5 + 2.5*3) / (5 + 3) = 3.4375."
+    sim_10 = 5 / np.sqrt(34)
+    sim_20 = 3 / np.sqrt(34)
+    expected = (4.0 * sim_10 + 2.5 * sim_20 + BASELINE_RATING * SHRINKAGE) / (sim_10 + sim_20 + SHRINKAGE)
+    assert predictions[30] == pytest.approx(expected), "Movie 30 should reflect shrinkage toward the 3.0 baseline."
+
+# Test that a movie with faint similarity no longer outranks one with strong similarity.
+def test_recommend_strong_similarity_outranks_faint_similarity():
+    rows = []
+    # Core users co-rate movies 1, 2, 3, 4, and strong candidate 100
+    for u in range(1, 11):
+        for m in [1, 2, 3, 4, 100]:
+            rows.append((u, m, 4.0))
+    # Faint candidate 200 shares only one weak overlap with movie 1 (rated 5.0 by user)
+    rows.append((100, 1, 1.0))
+    rows.append((100, 200, 1.0))
+    for u in range(101, 121):
+        rows.append((u, 200, 5.0))
+
+    ratings = pd.DataFrame(rows, columns=["userId", "movieId", "rating"])
+    cf = CollaborativeFilter(ratings, min_ratings=2)
+    predictions = cf.recommend({1: 5.0, 2: 4.5, 3: 4.5, 4: 4.0}, n=10)
+    assert predictions[100] > predictions[200], "Strong-similarity movie should outrank faint-similarity movie."
+    assert predictions.index[0] == 100, "Strong-similarity movie should be ranked first."
 
 # Test that recommendations are sorted highest predicted rating first.
 def test_recommend_sorted_highest_first():
     cf = CollaborativeFilter(SORT_RATINGS, min_ratings=1)
     predictions = cf.recommend({10: 1.0, 20: 5.0})
-    assert list(predictions.index) == [40, 30], "Movie 40 (3.5) should come before movie 30 (2.5)."
+    assert list(predictions.index) == [40, 30], "Movie 40 (~3.29) should come before movie 30 (~2.71)."
 
 # Test that n limits how many recommendations come back.
 def test_recommend_stops_at_n():

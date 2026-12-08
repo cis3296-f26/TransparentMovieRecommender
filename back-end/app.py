@@ -15,7 +15,7 @@ TMDB_IMAGE_BASE_URL = "https://image.tmdb.org/t/p/w500"
 
 FRONTEND = Path(__file__).resolve().parent.parent / "front-end" / "dist"
 
-from recommender import CollaborativeFilter
+from recommender import BASELINE_KEY, BASELINE_RATING, CollaborativeFilter
 
 app = Flask(__name__, static_folder=str(FRONTEND), static_url_path="")
 
@@ -93,6 +93,23 @@ def recommendations():
 
     for movie_id, rating in predictions.items():
         breakdown = cf.breakdown(converted_ratings, int(movie_id))
+        breakdown_items = []
+        for rated_movie_id, weight in breakdown.items():
+            if rated_movie_id == BASELINE_KEY:
+                breakdown_items.append({
+                    "movieId": None,
+                    "title": "Neutral baseline",
+                    "rating": BASELINE_RATING,
+                    "weight": float(weight),
+                })
+            else:
+                breakdown_items.append({
+                    "movieId": int(rated_movie_id),
+                    "title": movies.title(int(rated_movie_id)),
+                    "rating": converted_ratings[int(rated_movie_id)],
+                    "weight": float(weight),
+                })
+
         tmdb_data = fetch_tmdb_details(movie_to_tmdb.get(int(movie_id)))
         results.append({
             "movieId": int(movie_id),
@@ -100,16 +117,7 @@ def recommendations():
             "predicted_rating": float(rating),
             "overview": tmdb_data["overview"],
             "poster_url": tmdb_data["poster_url"],
-            "breakdown": [ 
-                # For each movie that contributed to the prediction, include its ID, title, rating, and weight
-                {
-                    "movieId": int(rated_movie_id),
-                    "title": movies.title(int(rated_movie_id)),
-                    "rating": converted_ratings[int(rated_movie_id)],
-                    "weight": float(weight)
-                }
-                for rated_movie_id, weight in breakdown.items()
-            ],
+            "breakdown": breakdown_items,
         })
 
     return jsonify({"recommendations": results})
