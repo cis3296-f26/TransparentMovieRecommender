@@ -2,7 +2,7 @@
 
 What's Next is a web-based movie recommender that explains every suggestion it makes. Users search for and rate movies they've seen from 0.5 to 5.0 stars, then receive a ranked list of personalized recommendations. No account or imported viewing history is required. Recommendations are built from the [MovieLens](https://grouplens.org/datasets/movielens/) dataset and enriched with movie overviews from [The Movie Database (TMDB) API](https://www.themoviedb.org/documentation/api).
 
-**Live site:** https://whats-next-w3q5.onrender.com
+**Live site:** https://whats-next-final.onrender.com/
 
 **Current status:** Active development. The application features a React + Vite front end and a Flask back end with item-based collaborative filtering:
 - **Movie Search (`MovieCatalog`):** Searches MovieLens titles (normalizing trailing articles such as `"Matrix, The (1999)"` to `"The Matrix (1999)"`) sorted by rating count, with community ratings and TMDB movie overviews.

@@ -65,28 +65,13 @@ function RatingControl({ movieId, movieTitle, currentRating, onRate }) {
       ? parseFloat(selectedValue)
       : 0
 
-  const handleSelectChange = (e) => {
-    const val = e.target.value
-    setSelectedValue(val)
-    if (val !== '') {
-      onRate(movieId, parseFloat(val))
-    }
-  }
-
   const handleStepClick = (val) => {
     setSelectedValue(String(val))
     onRate(movieId, val)
   }
 
-  const handleFormSubmit = (e) => {
-    e.preventDefault()
-    const numericVal = selectedValue !== '' ? parseFloat(selectedValue) : 5
-    setSelectedValue(String(numericVal))
-    onRate(movieId, numericVal)
-  }
-
   return (
-    <form className={styles.ratingContainer} onSubmit={handleFormSubmit}>
+    <div className={styles.ratingContainer}>
       <div
         className={styles.starsWrapper}
         onMouseLeave={() => setHoverRating(null)}
@@ -126,30 +111,7 @@ function RatingControl({ movieId, movieTitle, currentRating, onRate }) {
           )
         })}
       </div>
-
-      <div className={styles.controlsRow}>
-        <label className={styles.selectLabel} htmlFor={`rating-select-${movieId}`}>
-          Rating:
-        </label>
-        <select
-          id={`rating-select-${movieId}`}
-          className={styles.select}
-          value={selectedValue}
-          onChange={handleSelectChange}
-          aria-label={`Select rating for ${movieTitle}`}
-        >
-          <option value="">-- 0.5 to 5 --</option>
-          {RATING_STEPS.map((step) => (
-            <option key={step} value={String(step)}>
-              {step.toFixed(1)} ★
-            </option>
-          ))}
-        </select>
-        <button type="submit" className={styles.rateBtn}>
-          {currentRating !== undefined ? 'Update' : 'Rate'}
-        </button>
-      </div>
-    </form>
+    </div>
   )
 }
 
