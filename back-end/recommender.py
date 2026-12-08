@@ -32,23 +32,39 @@ class CollaborativeFilter:
         row_lengths = np.linalg.norm(matrix.to_numpy(), axis=1, keepdims=True) 
         self._movie_vectors = matrix / row_lengths
 
-    def recommend(self, user_ratings: dict[int, float], n: int = 5) -> pd.Series:
+    def recommend(
+        self,
+        user_ratings: dict[int, float],
+        n: int = 5,
+        suppressed: list[int] | None = None,
+    ) -> pd.Series:
         """Recommend movies based on user ratings.
 
         Args:
             user_ratings (dict[int, float]): User ratings for movies.
             n (int): Number of recommendations to return.
+            suppressed (list[int] | None): Optional movie IDs to exclude from the
+                prediction calculation and from the returned recommendations.
 
         Returns:
             pd.Series: Recommended movies with their predicted ratings.
         """
-        movie_ids = list(user_ratings.keys())
+        suppressed_ids = set(suppressed or ())
+        active_ratings = {
+            movie_id: rating
+            for movie_id, rating in user_ratings.items()
+            if movie_id not in suppressed_ids
+        }
 
-        similarities = self._similarities(movie_ids)
+        if not active_ratings:
+            return pd.Series(dtype=float)
 
-        predictions = self._weighted_sum(similarities, user_ratings)
+        similarities = self._similarities(list(active_ratings.keys()))
 
-        predictions = predictions.drop(index=movie_ids, errors="ignore")
+        predictions = self._weighted_sum(similarities, active_ratings)
+
+        excluded_ids = set(user_ratings.keys()) | suppressed_ids
+        predictions = predictions.drop(index=excluded_ids, errors="ignore")
 
         predictions = predictions.sort_values(ascending=False)
 
@@ -102,24 +118,37 @@ class CollaborativeFilter:
 
         return pd.Series(predictions, dtype=float)
     
-    def breakdown(self, user_ratings: dict[int, float], movie_id: int) -> pd.Series:
+    def breakdown(
+        self,
+        user_ratings: dict[int, float],
+        movie_id: int,
+        suppressed: list[int] | None = None,
+    ) -> pd.Series:
         """Compute how much each of the user's ratings and the neutral baseline contributed.
         
         Args:
             user_ratings (dict[int, float]): User ratings for movies.
             movie_id (int): ID of a recommended movie.
+            suppressed (list[int] | None): Optional movie IDs to exclude from the breakdown.
 
         Returns:
             pd.Series: Weight of each rated movie that counted plus the neutral baseline
             (indexed by movie ID or BASELINE_KEY), sorted largest first. The weights add up to 1.
         """
+        suppressed_ids = set(suppressed or ())
+        active_ratings = {
+            m: r for m, r in user_ratings.items() if m not in suppressed_ids
+        }
+        if not active_ratings:
+            return pd.Series(dtype=float)
+
         # Compute similarities between the given movie and all other movies
         similarities = self._similarities([movie_id])
         if movie_id not in similarities.index:
             return pd.Series(dtype=float)
 
         # Filter out rated movies that are not in the movie vectors
-        rated_movie_ids = [movie for movie in user_ratings if movie in similarities.columns]
+        rated_movie_ids = [movie for movie in active_ratings if movie in similarities.columns]
 
         # Get the similarities for the rated movies and filter out zero similarities
         rated_similarities = similarities.loc[movie_id, rated_movie_ids]

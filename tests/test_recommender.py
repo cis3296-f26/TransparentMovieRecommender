@@ -162,3 +162,45 @@ def test_recommend_empty_or_unknown_returns_nothing():
     cf = CollaborativeFilter(TEST_RATINGS, min_ratings=1)
     assert cf.recommend({}).empty, "No ratings should give no recommendations."
     assert cf.recommend({999: 5.0}).empty, "Only an unknown movie should give no recommendations."
+
+# Tests for suppressed ratings in recommend() and breakdown()
+def test_recommend_excludes_suppressed_from_weighted_sum():
+    """Suppressed ratings should be left out of the weighted sum."""
+    cf = CollaborativeFilter(TEST_RATINGS, min_ratings=1)
+    predictions = cf.recommend({10: 4.0, 20: 2.5}, suppressed=[20])
+    sim_10 = 5 / np.sqrt(34)
+    expected = (4.0 * sim_10 + BASELINE_RATING * SHRINKAGE) / (sim_10 + SHRINKAGE)
+    assert predictions[30] == pytest.approx(expected), "Suppressed movie 20 should not affect movie 30's prediction."
+
+def test_breakdown_excludes_suppressed_ratings():
+    """Suppressed ratings should be left out of the breakdown and remaining weights + baseline should still add up."""
+    cf = CollaborativeFilter(TEST_RATINGS, min_ratings=1)
+    user_ratings = {10: 4.0, 20: 2.5}
+    predictions = cf.recommend(user_ratings, suppressed=[20])
+    breakdown = cf.breakdown(user_ratings, 30, suppressed=[20])
+    assert 20 not in breakdown.index, "Suppressed movie 20 should not appear in the breakdown."
+    assert list(breakdown.index) == [BASELINE_KEY, 10], "Only baseline and unsuppressed movie 10 should remain."
+    assert breakdown.sum() == pytest.approx(1.0), "Breakdown weights should still sum to 1."
+    reconstructed = sum(
+        weight * (BASELINE_RATING if key == BASELINE_KEY else user_ratings[key])
+        for key, weight in breakdown.items()
+    )
+    assert reconstructed == pytest.approx(predictions[30]), "Breakdown weight * rating should match the suppressed prediction."
+
+def test_recommend_never_returns_suppressed_movies():
+    """Suppressed movies (whether rated or unrated) should never be returned as recommendations."""
+    cf = CollaborativeFilter(SORT_RATINGS, min_ratings=1)
+    # Movie 20 is rated and suppressed -> must stay out of recommendations
+    recs_with_rated_suppressed = cf.recommend({10: 4.0, 20: 2.5}, suppressed=[20])
+    assert 20 not in recs_with_rated_suppressed.index, "Suppressed rated movie 20 should not be recommended."
+    assert 10 not in recs_with_rated_suppressed.index, "Already rated movie 10 should not be recommended."
+    # Movie 30 is unrated and suppressed -> must also stay out of recommendations
+    recs_with_unrated_suppressed = cf.recommend({10: 4.0, 20: 2.5}, suppressed=[30])
+    assert 30 not in recs_with_unrated_suppressed.index, "Suppressed candidate movie 30 should not be recommended."
+    assert 40 in recs_with_unrated_suppressed.index, "Unsuppressed candidate movie 40 should still be recommended."
+
+def test_suppressing_all_ratings_returns_empty():
+    """Suppressing every rating should return an empty Series for both recommend() and breakdown()."""
+    cf = CollaborativeFilter(TEST_RATINGS, min_ratings=1)
+    assert cf.recommend({10: 4.0, 20: 2.5}, suppressed=[10, 20]).empty, "Suppressing all ratings should return no recommendations."
+    assert cf.breakdown({10: 4.0, 20: 2.5}, 30, suppressed=[10, 20]).empty, "Suppressing all ratings should return an empty breakdown."
